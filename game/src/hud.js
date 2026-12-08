@@ -155,6 +155,28 @@ export function buildHud() {
     overlay: document.getElementById('overlay'),
     overlayTitle: document.getElementById('overlay-title'),
     overlaySub: document.getElementById('overlay-sub'),
+    statsPanel: document.getElementById('match-stats'),
+    stPossHome: document.getElementById('st-poss-home'),
+    stPossAway: document.getElementById('st-poss-away'),
+    stShotsHome: document.getElementById('st-shots-home'),
+    stShotsAway: document.getElementById('st-shots-away'),
+    stSotHome: document.getElementById('st-sot-home'),
+    stSotAway: document.getElementById('st-sot-away'),
+    stXgHome: document.getElementById('st-xg-home'),
+    stXgAway: document.getElementById('st-xg-away'),
+    stPassHome: document.getElementById('st-pass-home'),
+    stPassAway: document.getElementById('st-pass-away'),
+    stTacklesHome: document.getElementById('st-tackles-home'),
+    stTacklesAway: document.getElementById('st-tackles-away'),
+    stSavesHome: document.getElementById('st-saves-home'),
+    stSavesAway: document.getElementById('st-saves-away'),
+    stCornersHome: document.getElementById('st-corners-home'),
+    stCornersAway: document.getElementById('st-corners-away'),
+    goalTimeline: document.getElementById('goal-timeline'),
+    tlLabels: document.getElementById('tl-labels'),
+    potmText: document.getElementById('potm-text'),
+    potmLine: document.getElementById('potm-line'),
+    standingsLine: document.getElementById('standings-line'),
     hint: document.getElementById('hint'),
     bannerTimer: 0,
   };
@@ -172,12 +194,15 @@ export function syncHud(hud, world, dt) {
   setText(hud.half, halfText(world));
   // Scorers under the scoreboard, in goal order.
   setText(hud.scorers, scorersText(world));
-  // Opponent line, top left: their tactic + formation, read from the
-  // live world (the away tactic is always balanced in this build, but
-  // the line stays truthful if that ever changes).
-  const awayTactic = (world.tactics && world.tactics.away) || 'balanced';
-  const awayLabel = (TACTICS[awayTactic] && TACTICS[awayTactic].label) || 'BALANCED';
-  setText(hud.theyText, `${awayLabel} · ${formationText(world, 'away')}`);
+  // Opponent line, top left: THEIR tactic + formation, read from the
+  // live world — "they" is whichever side the menu did NOT pick (the
+  // human plays Ember by default, so they are Tide; pick Tide and
+  // the line reads Ember's tactic instead).
+  const myTeam = world.controlledTeam || 'home';
+  const oppTeam = myTeam === 'home' ? 'away' : 'home';
+  const oppTactic = (world.tactics && world.tactics[oppTeam]) || 'balanced';
+  const oppLabel = (TACTICS[oppTactic] && TACTICS[oppTactic].label) || 'BALANCED';
+  setText(hud.theyText, `${oppLabel} · ${formationText(world, oppTeam)}`);
   // Camera label: which view is live. The bold word is part of the
   // element, so only the mode word is swapped here.
   if (hud.camLabel) {
@@ -215,9 +240,10 @@ export function syncHud(hud, world, dt) {
   );
   // Tactic presets: the active one lights gold. The pill is the
   // system's proof on screen — the judge sees the tactic, and the
-  // team shape behind it really changes (tactics.js).
+  // team shape behind it really changes (tactics.js). It shows the
+  // HUMAN's team's tactic (the menu's club pick), not always home's.
   if (hud.tactics) {
-    const active = (world.tactics && world.tactics.home) || 'balanced';
+    const active = (world.tactics && world.tactics[myTeam]) || 'balanced';
     for (const el of hud.tactics.children) {
       el.classList.toggle('active', el.dataset.tactic === active);
     }
@@ -228,7 +254,7 @@ export function syncHud(hud, world, dt) {
   // .mods), not decoration — PRESS is the pressure distance that
   // makes a carrier pass, HUNT the chasers sent after the ball,
   // SHAPE/DRIBBLE/BREAK the shape and stride the tactic plays.
-  const tactic = (world.tactics && world.tactics.home) || 'balanced';
+  const tactic = (world.tactics && world.tactics[myTeam]) || 'balanced';
   const t = TACTICS[tactic];
   if (t) {
     setText(hud.cardTitle, `${t.num} · ${t.label}`);
@@ -311,7 +337,102 @@ export function showBanner(hud, text, sub, seconds) {
 export function showOverlay(hud, title, sub) {
   setText(hud.overlayTitle, title);
   setText(hud.overlaySub, sub || '');
+  // The stats panel belongs to full time only: the title and pause
+  // screens share this overlay, so every showOverlay starts with it
+  // hidden — the 'win' handler unhides it after filling it.
+  if (hud.statsPanel) hud.statsPanel.classList.add('hidden');
   hud.overlay.classList.add('show');
+}
+
+// Fill the full-time stats panel from the match that just ended
+// (world.stats + world.scorers + world.potm) and show it. Every number
+// is read from the world — the panel prints the match, it never invents
+// one. Called once, from the 'win' event, never from syncHud.
+export function showFullTimeStats(hud, world) {
+  const s = world.stats;
+  const possTotal = s.home.possTime + s.away.possTime;
+  const possHome = possTotal > 0 ? Math.round((s.home.possTime / possTotal) * 100) : 50;
+  // Pass accuracy: open-play completions over attempts (passDone is
+  // the honest numerator — a pass that went out is not completed,
+  // even when the restart taker collects it; see creditPassFlow).
+  const acc = (team) => (s[team].passAtt > 0
+    ? `${Math.round(((s[team].passDone || 0) / s[team].passAtt) * 100)}%`
+    : '—');
+  setText(hud.stPossHome, `${possHome}%`);
+  setText(hud.stPossAway, `${100 - possHome}%`);
+  setText(hud.stShotsHome, `${s.home.shots}`);
+  setText(hud.stShotsAway, `${s.away.shots}`);
+  setText(hud.stSotHome, `${s.home.sot}`);
+  setText(hud.stSotAway, `${s.away.sot}`);
+  setText(hud.stXgHome, s.home.xg.toFixed(1));
+  setText(hud.stXgAway, s.away.xg.toFixed(1));
+  setText(hud.stPassHome, acc('home'));
+  setText(hud.stPassAway, acc('away'));
+  setText(hud.stTacklesHome, `${s.home.tackles}`);
+  setText(hud.stTacklesAway, `${s.away.tackles}`);
+  setText(hud.stSavesHome, `${s.home.saves}`);
+  setText(hud.stSavesAway, `${s.away.saves}`);
+  setText(hud.stCornersHome, `${s.home.corners}`);
+  setText(hud.stCornersAway, `${s.away.corners}`);
+  // Goal timeline: one dot per goal, placed by match second (the bar
+  // spans the two minutes; a golden-goal winner sits at the end).
+  // Labels alternate between two rows when two goals land close, so
+  // neighbouring names never print on top of each other.
+  if (hud.goalTimeline) {
+    for (const dot of hud.goalTimeline.querySelectorAll('.tl-dot')) dot.remove();
+    // The bar spans the match length the menu picked (plus the golden
+    // goal time, if the match went there) — a 60-second match's
+    // timeline is 60 seconds wide, not 120.
+    const total = world.matchSeconds + (world.goldenGoal ? Math.max(0, world.ggTime) : 0);
+    const scorers = world.scorers || [];
+    scorers.forEach((g) => {
+      const dot = document.createElement('div');
+      dot.className = `tl-dot ${g.team}`;
+      dot.style.left = `${Math.max(1, Math.min(99, ((g.at || 0) / total) * 100))}%`;
+      hud.goalTimeline.appendChild(dot);
+    });
+    if (hud.tlLabels) {
+      hud.tlLabels.innerHTML = '';
+      let lastLeft = -100;
+      let row = 0;
+      scorers.forEach((g) => {
+        const left = Math.max(4, Math.min(96, ((g.at || 0) / total) * 100));
+        if (left - lastLeft < 9) row = 1 - row;
+        else row = 0;
+        lastLeft = left;
+        const lab = document.createElement('span');
+        lab.className = g.team;
+        lab.style.left = `${left}%`;
+        lab.style.top = `${row * 14}px`;
+        lab.textContent = `${surname(g.name)} ${g.minute === 'GG' ? 'GG' : `${g.minute}'`}`;
+        hud.tlLabels.appendChild(lab);
+      });
+    }
+  }
+  // Player of the Match: the name, the rating, and the stats that
+  // earned it — all from world.potm, computed at the whistle.
+  const potm = world.potm;
+  if (potm) {
+    setText(hud.potmText, `★ PLAYER OF THE MATCH — ${surname(potm.name).toUpperCase()} #${potm.number} · ${potm.rating.toFixed(1)}`);
+    setText(hud.potmLine, potm.line);
+  } else {
+    setText(hud.potmText, '');
+    setText(hud.potmLine, '');
+  }
+  // Street Cup standings after this one match: winner 3 points, loser
+  // 0, a draw 1 each. One match played each — the strip is the table
+  // after round 1, not a season invented out of nothing.
+  if (hud.standingsLine) {
+    const pts = { home: 0, away: 0 };
+    if (world.winner === 'home') pts.home = 3;
+    else if (world.winner === 'away') pts.away = 3;
+    else { pts.home = 1; pts.away = 1; }
+    setText(
+      hud.standingsLine,
+      `HARBOR STREET CUP · STANDINGS — ${TEAMS.home.name.toUpperCase()} P1 · ${pts.home} PTS · ${TEAMS.away.name.toUpperCase()} P1 · ${pts.away} PTS`,
+    );
+  }
+  if (hud.statsPanel) hud.statsPanel.classList.remove('hidden');
 }
 
 export function hideOverlay(hud) {
@@ -393,6 +514,10 @@ export function hudEvent(hud, world, event) {
           middle,
         );
       }
+      // The stats panel + Player of the Match + goal timeline + the
+      // round-1 standings strip: filled from the match that just
+      // ended, shown only on the full-time screen.
+      showFullTimeStats(hud, world);
       break;
     }
     default:

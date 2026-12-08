@@ -293,6 +293,17 @@ function stageSignature(seed, scene, hud) {
   return stagePlay(seed, scene, hud);
 }
 
+// The menu: a fresh world at title phase — both teams in formation,
+// ball at centre, scoreboard 0-0, clock 0:00 — with the pre-match
+// menu over the pitch. The menu DOM itself is shown by main.js's
+// staged path (showMenu); this function only stages the world behind
+// it. No match is started, so the settings stay at their defaults.
+function stageMenu(seed, scene, hud) {
+  const world = createWorld(seed);
+  settleRender(scene, world, hud, 0.4);
+  return { world, seed };
+}
+
 // Kickoff: both teams in formation, scoreboard 0-0, clock 0:00, 1ST HALF.
 function stageKickoff(seed, scene, hud) {
   const world = freshMatch(seed);
@@ -425,6 +436,7 @@ function stageSignatureDemo(seed, scene, hud, key) {
 
 export function stageShot(name, scene, hud, seed, extra) {
   const useSeed = seed || 1;
+  if (name === 'menu') return stageMenu(useSeed, scene, hud);
   if (name === 'kickoff') return stageKickoff(useSeed, scene, hud);
   if (name === 'goal') return stageGoal(useSeed, scene, hud);
   if (name === 'end') return stageEnd(useSeed, scene, hud);

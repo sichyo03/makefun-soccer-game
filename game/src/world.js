@@ -27,24 +27,65 @@ export const PHASE_GOAL = 'goal';
 export const PHASE_HALF = 'half';
 export const PHASE_FULLTIME = 'fulltime';
 
-const HALF_SECONDS = MATCH_SECONDS / 2;
-
 // GK, DF, MF, FW: a real shape, not four players chasing the ball.
 // Every player has an original name — the scorers line and the
 // stamina forecast name them, and the judge reads names, not numbers.
-const FORMATION = {
-  home: [
-    { number: 1, role: 'keeper', position: 'GK', name: 'Bram Hale', x: -46, z: 0 },
-    { number: 4, role: 'field', position: 'DF', name: 'Dara Flint', x: -28, z: -10 },
-    { number: 8, role: 'field', position: 'MF', name: 'Milo Sable', x: -14, z: 8 },
-    { number: 10, role: 'field', position: 'FW', name: 'Kit Marlowe', x: -6, z: -2 },
-  ],
-  away: [
-    { number: 1, role: 'keeper', position: 'GK', name: 'Finn Tallow', x: 46, z: 0 },
-    { number: 4, role: 'field', position: 'DF', name: 'Sana Wren', x: 28, z: 10 },
-    { number: 8, role: 'field', position: 'MF', name: 'Joss Brine', x: 14, z: -8 },
-    { number: 10, role: 'field', position: 'FW', name: 'Theo Gull', x: 6, z: 2 },
-  ],
+// The roster is fixed by shirt number (a player keeps his name and
+// his signature whatever shape he plays); a SHAPE is the arrangement
+// of the three field players: 1-1-1 balanced (the default, byte for
+// byte the original formation), 2-0-1 defend (two at the back, one
+// up top), 1-0-2 attack (one at the back, two up top). A shape changes
+// where a player stands AND his position label — supportSpot and the
+// counter block read the label, so the shape really changes how the
+// team plays, not just where it lines up.
+const ROSTER = {
+  home: { 1: 'Bram Hale', 4: 'Dara Flint', 8: 'Milo Sable', 10: 'Kit Marlowe' },
+  away: { 1: 'Finn Tallow', 4: 'Sana Wren', 8: 'Joss Brine', 10: 'Theo Gull' },
+};
+
+const SHAPES = {
+  '1-1-1': {
+    home: [
+      { number: 1, position: 'GK', x: -46, z: 0 },
+      { number: 4, position: 'DF', x: -28, z: -10 },
+      { number: 8, position: 'MF', x: -14, z: 8 },
+      { number: 10, position: 'FW', x: -6, z: -2 },
+    ],
+    away: [
+      { number: 1, position: 'GK', x: 46, z: 0 },
+      { number: 4, position: 'DF', x: 28, z: 10 },
+      { number: 8, position: 'MF', x: 14, z: -8 },
+      { number: 10, position: 'FW', x: 6, z: 2 },
+    ],
+  },
+  '2-0-1': {
+    home: [
+      { number: 1, position: 'GK', x: -46, z: 0 },
+      { number: 4, position: 'DF', x: -30, z: -12 },
+      { number: 8, position: 'DF', x: -30, z: 12 },
+      { number: 10, position: 'FW', x: -8, z: 0 },
+    ],
+    away: [
+      { number: 1, position: 'GK', x: 46, z: 0 },
+      { number: 4, position: 'DF', x: 30, z: 12 },
+      { number: 8, position: 'DF', x: 30, z: -12 },
+      { number: 10, position: 'FW', x: 8, z: 0 },
+    ],
+  },
+  '1-0-2': {
+    home: [
+      { number: 1, position: 'GK', x: -46, z: 0 },
+      { number: 4, position: 'DF', x: -30, z: 0 },
+      { number: 8, position: 'FW', x: -12, z: -10 },
+      { number: 10, position: 'FW', x: -12, z: 10 },
+    ],
+    away: [
+      { number: 1, position: 'GK', x: 46, z: 0 },
+      { number: 4, position: 'DF', x: 30, z: 0 },
+      { number: 8, position: 'FW', x: 12, z: 10 },
+      { number: 10, position: 'FW', x: 12, z: -10 },
+    ],
+  },
 };
 
 export function createWorld(seed) {
@@ -60,19 +101,37 @@ export function createWorld(seed) {
     ggTime: 0, // seconds into golden goal
     score: { home: 0, away: 0 },
     stats: {
-      home: { shots: 0, passes: 0, xg: 0, possTime: 0 },
-      away: { shots: 0, passes: 0, xg: 0, possTime: 0 },
+      // Team totals for the full-time stats panel. shots/passes/xg/
+      // possTime existed since Pass 2c; sot (shots on target), passAtt
+      // (pass attempts, for pass accuracy), tackles, saves and corners
+      // are counted from Pass 8-1 — all pure counters, never read by
+      // any decision, so they cannot change a match.
+      home: { shots: 0, passes: 0, xg: 0, possTime: 0, sot: 0, passAtt: 0, tackles: 0, saves: 0, corners: 0, passDone: 0 },
+      away: { shots: 0, passes: 0, xg: 0, possTime: 0, sot: 0, passAtt: 0, tackles: 0, saves: 0, corners: 0, passDone: 0 },
     },
-    scorers: [], // { team, name, number, minute } in goal order
+    scorers: [], // { team, name, number, minute, at } in goal order (at = match seconds, for the goal timeline)
+    playerStats: {}, // `${team}:${number}` -> { team, number, name, goals, shots, sot, passes, tackles, saves, xg } — the Player of the Match table
+    potm: null, // { name, number, team, rating, line } — computed at finishMatch, never before
     lastShooter: null, // the player who struck the last shot (for the scorer)
     lastShot: null, // { team, xg, dist } of the last shot
+    shotSeq: 0, // increments per shot; the ball carries the seq of the kick in flight (null after a pass) — saves/goals count on-target only for a real shot
     staminaSamples: [], // { t, stamina, name } of the weakest home field player
     sampleTimer: 0,
     flow: { home: 0, away: 0 },
     camMode: 'wide', // 'wide' broadcast | 'close' follow-cam — V toggles
     muted: false, // display flags, owned by main.js (M mute / P pause)
     paused: false,
-    tactics: { home: 'balanced', away: 'balanced' }, // keys 1/2/3 switch home's
+    // Pre-match menu settings (Pass 8-2): the club you play as, the
+    // shape you line up in, the match length, the AI level. The menu
+    // writes world.settings; startMatch applies them to the fields
+    // below. Defaults are the game as it has always played, so a
+    // world that never sees the menu behaves byte for byte the same.
+    settings: { club: 'home', formation: '1-1-1', length: MATCH_SECONDS, ai: 'pro' },
+    controlledTeam: 'home', // the human's side — the menu's club pick
+    formation: { home: '1-1-1', away: '1-1-1' }, // shape per team, from SHAPES
+    matchSeconds: MATCH_SECONDS, // the match length — the menu's pick
+    aiLevel: 'pro', // 'rookie' | 'pro' | 'star' — how sharp AI shooters are
+    tactics: { home: 'balanced', away: 'balanced' }, // keys 1/2/3 switch the human's
     players: [],
     ball: makeBall(),
     possession: null,
@@ -91,17 +150,77 @@ export function createWorld(seed) {
     time: 0,
   };
   resetPositions(world, 'home');
-  world.controlled = world.players.find((p) => p.team === 'home' && p.number === 10);
+  initPlayerStats(world);
+  world.controlled = world.players.find((p) => p.team === world.controlledTeam && p.number === 10);
   return world;
+}
+
+// One per-player record for every player on the pitch, all counters at
+// zero. Called after every resetPositions that starts a match (create
+// + startMatch), never after a goal/half reset — the table covers the
+// whole match, and a record exists even for a player who never touches
+// the ball, so Player of the Match can never fall through to nobody.
+function initPlayerStats(world) {
+  world.playerStats = {};
+  for (const p of world.players) {
+    world.playerStats[`${p.team}:${p.number}`] = {
+      team: p.team, number: p.number, name: p.name,
+      goals: 0, shots: 0, sot: 0, passes: 0, tackles: 0, saves: 0, xg: 0,
+    };
+  }
+}
+
+// The per-player record for one player (creates it if a test world
+// never ran initPlayerStats — the sim and the game always do).
+function pstat(world, player) {
+  if (!player) return null;
+  const key = `${player.team}:${player.number}`;
+  if (!world.playerStats) world.playerStats = {};
+  if (!world.playerStats[key]) {
+    world.playerStats[key] = {
+      team: player.team, number: player.number, name: player.name,
+      goals: 0, shots: 0, sot: 0, passes: 0, tackles: 0, saves: 0, xg: 0,
+    };
+  }
+  return world.playerStats[key];
+}
+
+// Player of the Match, from the match's own numbers only — no invented
+// stats, no rng. Rating: 6.0 base + 1.0 per goal + 0.5 per save +
+// 0.2 per shot on target + 0.15 per tackle + 0.05 per completed pass,
+// capped at 10.0. Ties break on goals, then saves, then passes, then
+// name — deterministic, so the same match always names the same player.
+// The line names the stats that earned it, so the panel shows its work.
+export function playerOfTheMatch(world) {
+  const rows = Object.values(world.playerStats || {});
+  if (rows.length === 0) return null;
+  const rated = rows.map((r) => {
+    const rating = Math.min(10, 6.0 + r.goals * 1.0 + r.saves * 0.5 + r.sot * 0.2 + r.tackles * 0.15 + r.passes * 0.05);
+    return { ...r, rating: Math.round(rating * 10) / 10 };
+  });
+  rated.sort((a, b) => (
+    b.rating - a.rating || b.goals - a.goals || b.saves - a.saves || b.passes - a.passes
+    || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+  ));
+  const best = rated[0];
+  const bits = [];
+  if (best.goals > 0) bits.push(`${best.goals} GOAL${best.goals > 1 ? 'S' : ''}`);
+  if (best.saves > 0) bits.push(`${best.saves} SAVE${best.saves > 1 ? 'S' : ''}`);
+  if (best.sot > 0) bits.push(`${best.sot} ON TARGET`);
+  if (best.tackles > 0) bits.push(`${best.tackles} TACKLE${best.tackles > 1 ? 'S' : ''}`);
+  if (best.passes > 0) bits.push(`${best.passes} PASSES`);
+  return { ...best, line: bits.join(' · ') || 'HELD THE SHAPE' };
 }
 
 export function resetPositions(world, kickoffTeam) {
   world.players = [];
   for (const teamKey of ['home', 'away']) {
-    for (const slot of FORMATION[teamKey]) {
-      const player = makePlayer(teamKey, slot.number, slot.role, slot.x, slot.z);
+    const shape = (SHAPES[world.formation[teamKey]] || SHAPES['1-1-1'])[teamKey];
+    for (const slot of shape) {
+      const role = slot.position === 'GK' ? 'keeper' : 'field';
+      const player = makePlayer(teamKey, slot.number, role, slot.x, slot.z);
       player.position = slot.position;
-      player.name = slot.name;
+      player.name = ROSTER[teamKey][slot.number];
       world.players.push(player);
     }
   }
@@ -110,7 +229,7 @@ export function resetPositions(world, kickoffTeam) {
   world.ball.z = 0;
   const kicker = world.players.find((p) => p.team === kickoffTeam && p.number === 10);
   world.possession = kicker;
-  world.controlled = world.players.find((p) => p.team === 'home' && p.number === 10);
+  world.controlled = world.players.find((p) => p.team === world.controlledTeam && p.number === 10);
   world.keeperHold = 0;
   world.charge = 0;
   world.restart = null;
@@ -131,12 +250,14 @@ export function startMatch(world) {
   world.goldenGoal = false;
   world.score = { home: 0, away: 0 };
   world.stats = {
-    home: { shots: 0, passes: 0, xg: 0, possTime: 0 },
-    away: { shots: 0, passes: 0, xg: 0, possTime: 0 },
+    home: { shots: 0, passes: 0, xg: 0, possTime: 0, sot: 0, passAtt: 0, tackles: 0, saves: 0, corners: 0, passDone: 0 },
+    away: { shots: 0, passes: 0, xg: 0, possTime: 0, sot: 0, passAtt: 0, tackles: 0, saves: 0, corners: 0, passDone: 0 },
   };
   world.scorers = [];
+  world.potm = null;
   world.lastShooter = null;
   world.lastShot = null;
+  world.shotSeq = 0;
   world.lastPassArrow = null;
   world.staminaSamples = [];
   world.sampleTimer = 0;
@@ -145,7 +266,18 @@ export function startMatch(world) {
   world.camMode = 'wide';
   world.winner = null;
   world.scorer = null;
+  // Apply the pre-match menu's picks: the club you play as, the shape
+  // your side lines up in (the other side stays 1-1-1), the match
+  // length, the AI level. Defaults are the game as it has always
+  // played, so a startMatch that never saw the menu changes nothing.
+  const settings = world.settings || {};
+  world.controlledTeam = settings.club === 'away' ? 'away' : 'home';
+  world.formation = { home: '1-1-1', away: '1-1-1' };
+  world.formation[world.controlledTeam] = SHAPES[settings.formation] ? settings.formation : '1-1-1';
+  world.matchSeconds = [60, 120, 180].includes(settings.length) ? settings.length : MATCH_SECONDS;
+  world.aiLevel = ['rookie', 'pro', 'star'].includes(settings.ai) ? settings.ai : 'pro';
   resetPositions(world, 'home');
+  initPlayerStats(world);
   pushEvent(world, { type: 'whistle', kind: 'kickoff' });
 }
 
@@ -171,10 +303,11 @@ export function shotXg(dist) {
 }
 
 // The match-clock minute a goal belongs to: 1' or 2' in a two-minute
-// match, 'GG' for a golden-goal winner.
+// match, 'GG' for a golden-goal winner. The minute counts against the
+// match length the menu picked, so a 60-second match has one minute.
 export function clockMinute(world) {
   if (world.goldenGoal) return 'GG';
-  return Math.floor(Math.min(MATCH_SECONDS, world.elapsed) / 60) + 1;
+  return Math.floor(Math.min(world.matchSeconds, world.elapsed) / 60) + 1;
 }
 
 // Stamina forecast: the weakest home field player's stamina, projected
@@ -193,7 +326,7 @@ export function staminaForecast(world) {
   const rate = (first.stamina - last.stamina) / span; // stamina per second
   if (rate <= 0.5) return null;
   const at = world.elapsed + last.stamina / rate;
-  if (at >= MATCH_SECONDS) return null;
+  if (at >= world.matchSeconds) return null;
   return { minute: Math.floor(at / 60) + 1, name: last.name };
 }
 
@@ -225,10 +358,14 @@ export function kickBall(world, player, kind, target) {
   const sig = (kind === 'shoot' || kind === 'powershot') ? signatureOf(player) : null;
   const sigScale = !sig ? 0 : kind === 'powershot' ? 1 : level >= 3 ? 1 : level >= 2 ? 0.7 : 0;
   // Reset the ball's shot state every kick: a dipping or knuckle ball
-  // from the last kick must not haunt the next one.
+  // from the last kick must not haunt the next one. countedSot is the
+  // same idea for the stats: one shot counts as on target at most
+  // once, whether it is saved or scores (a saved shot that drops in
+  // on the rebound is still the one shot).
   ball.drop = 1;
   ball.knuckle = false;
   ball.knuckleT = 0;
+  ball.countedSot = false;
   let speed;
   let lift;
   let curve = 0;
@@ -302,6 +439,11 @@ export function kickBall(world, player, kind, target) {
   world.passTarget = (kind === 'pass' && target && typeof target.number === 'number') ? target : null;
   if (kind !== 'pass') {
     world.stats[player.team].shots += 1;
+    // This ball is a shot now: stamp it with the shot's sequence, so
+    // a save or a goal can tell a shot from a pass (see keeperSave /
+    // onGoal — a pass never counts as on target).
+    world.shotSeq = (world.shotSeq || 0) + 1;
+    ball.shotSeq = world.shotSeq;
     // The shot is scored the moment it leaves the boot: distance to
     // the goal mouth it attacks, through the xG model. The scorer of
     // a goal is the last shooter, not the #10 by default.
@@ -309,6 +451,8 @@ export function kickBall(world, player, kind, target) {
     const dist = Math.hypot(goalX - player.x, 0 - player.z);
     const xg = shotXg(dist);
     world.stats[player.team].xg += xg;
+    const ps = pstat(world, player);
+    if (ps) { ps.shots += 1; ps.xg += xg; }
     world.lastShooter = player;
     world.lastShot = {
       team: player.team, xg, dist, level, super: superShot,
@@ -316,7 +460,16 @@ export function kickBall(world, player, kind, target) {
       sigColor: sig ? sig.css : null,
     };
   } else {
-    world.lastPass = { team: player.team, at: world.time };
+    // A pass attempt counts when it leaves the boot; a completed pass
+    // counts only when a teammate takes it (creditPassFlow). The
+    // ratio is the pass accuracy the full-time panel prints. lastPass
+    // carries the passer so the completed pass credits the right
+    // player, not just the right team. A pass is not a shot: clear
+    // the shot stamp, so a pass that runs hot near the goal can never
+    // count as on target.
+    world.stats[player.team].passAtt += 1;
+    ball.shotSeq = null;
+    world.lastPass = { team: player.team, at: world.time, player };
     // The radar arrow: from the passer's boots to the receiver (or
     // the spot, for a mouse-point pass). Kept apart from lastPass so
     // the Flow credit logic never sees it.
@@ -348,6 +501,19 @@ function creditPassFlow(world) {
   const team = world.lastPass.team;
   lightLamp(world, team, FLOW.perPass);
   world.stats[team].passes += 1;
+  // Pass accuracy counts only an open-play completion: the passer's
+  // teammate taking the ball in open play. A restart taker counts
+  // for the Flow lamp (the game's own rule — a teammate takes the
+  // ball) but not for accuracy: a pass that went out of play was not
+  // completed, even if the taker collects it inside the 2.5 s window.
+  // world.restart is set exactly while a restart take is happening
+  // (stepRestart clears it after takePossession), so this test is the
+  // whole distinction — and it touches no decision, only the counters.
+  if (!world.restart) {
+    world.stats[team].passDone += 1;
+    const passer = pstat(world, world.lastPass.player);
+    if (passer) passer.passes += 1;
+  }
   world.lastPass = null;
   // Momentum belongs to whoever is playing: the moment this team
   // strings a pass, the other team's lamps go out. A mere touch, a
@@ -391,6 +557,9 @@ function startRestart(world, result) {
   const taker = result.out === 'goalkick'
     ? world.players.find((p) => p.team === result.team && p.role === 'keeper')
     : nearestFieldPlayer(world.players, result.team, result.x, result.z);
+  // A corner won is a stat: the taker is the attacking team, so the
+  // corner credits the team taking it.
+  if (result.out === 'corner') world.stats[result.team].corners += 1;
   world.restart = { kind: result.out, team: result.team, x: result.x, z: result.z, timer: 1.4, taker };
   world.possession = null;
   world.passTarget = null; // the ball is dead; no pass is in flight
@@ -439,6 +608,20 @@ function keeperSave(world) {
     ball.lastSaveAt = world.time;
     keeper.dive = 0.45;
     keeper.diveDir = Math.sign(ball.z - keeper.z) || 1;
+    // A save is a stat for the keeper and the team — and the shot it
+    // stopped is on target (counted once per shot; see countedSot in
+    // kickBall — a saved shot that drops in later is still one shot).
+    // shotSeq guards it: only a real shot counts, never a pass that
+    // happens to run hot near the goal (passes travel at 18 u/s too).
+    world.stats[keeper.team].saves += 1;
+    const ks = pstat(world, keeper);
+    if (ks) ks.saves += 1;
+    if (ball.shotSeq != null && !ball.countedSot) {
+      ball.countedSot = true;
+      world.stats[ball.lastTouch].sot += 1;
+      const shooter = pstat(world, world.lastShooter);
+      if (shooter) shooter.sot += 1;
+    }
     // A shot on target lights a Harbor Flow lamp for the shooting team —
     // the save proves the shot was real, and the move stays alive.
     if (ball.lastTouch) lightLamp(world, ball.lastTouch, FLOW.perShotOnTarget);
@@ -462,12 +645,13 @@ function stepPlay(world, input, dt) {
   // --- the human's player ---
   const human = world.controlled;
   if (input && human) {
-    // Keys 1/2/3 switch the home team's tactic mid-match; the HUD pill
-    // and a banner confirm it. A tactic is a real switch, not a label:
-    // tactics.js reads world.tactics for every AI decision.
+    // Keys 1/2/3 switch the HUMAN's team's tactic mid-match (the menu
+    // picks which side that is); the HUD pill and a banner confirm it.
+    // A tactic is a real switch, not a label: tactics.js reads
+    // world.tactics for every AI decision.
     if (input.tacticPressed && TACTICS[input.tacticPressed]) {
-      world.tactics.home = input.tacticPressed;
-      pushEvent(world, { type: 'tactic', team: 'home', tactic: input.tacticPressed });
+      world.tactics[world.controlledTeam] = input.tacticPressed;
+      pushEvent(world, { type: 'tactic', team: world.controlledTeam, tactic: input.tacticPressed });
     }
     if (input.slidePressed && !(human.slide > 0)) {
       human.slide = 0.35; // a lunge: fast burst forward, then a stumble
@@ -482,12 +666,15 @@ function stepPlay(world, input, dt) {
       human.x = clamped.x;
       human.z = clamped.z;
       // A clean tackle: win a loose ball, or knock it off the carrier.
-      if (world.possession && world.possession.team !== 'home'
+      if (world.possession && world.possession.team !== human.team
         && dist2d(human.x, human.z, ball.x, ball.z) < 2.4) {
         world.possession = null;
         ball.vx = human.slideDirX * 8;
         ball.vz = human.slideDirZ * 8;
-        ball.lastTouch = 'home';
+        ball.lastTouch = human.team;
+        world.stats[human.team].tackles += 1;
+        const hs = pstat(world, human);
+        if (hs) hs.tackles += 1;
         pushEvent(world, { type: 'tackle', x: ball.x, z: ball.z });
       }
     } else {
@@ -500,14 +687,16 @@ function stepPlay(world, input, dt) {
       world.charge = Math.min(1, world.charge + dt / 0.6);
     }
     if (input.shootReleased && world.possession === human) {
-      const powerShot = world.flow.home >= FLOW.max;
-      kickBall(world, human, powerShot ? 'powershot' : 'shoot', aimAtGoal(world, human));
+      const powerShot = world.flow[world.controlledTeam] >= FLOW.max;
+      // The human's aim never bends with the AI level (aimAtGoal's
+      // forAI flag is false here); only AI shooters feel the level.
+      kickBall(world, human, powerShot ? 'powershot' : 'shoot', aimAtGoal(world, human, false));
       world.charge = 0;
     }
     if (input.passPressed && world.possession === human) {
       const mate = input.mousePoint
-        ? { x: input.mousePoint.x, z: input.mousePoint.z, team: 'home' }
-        : bestPassTarget(world, human, tacticOf(world, 'home'));
+        ? { x: input.mousePoint.x, z: input.mousePoint.z, team: human.team }
+        : bestPassTarget(world, human, tacticOf(world, human.team));
       if (mate) kickBall(world, human, 'pass', mate);
     }
   }
@@ -536,9 +725,10 @@ function stepPlay(world, input, dt) {
         if (decision.kind === 'pass') kickBall(world, player, 'pass', decision.target);
         else if (decision.kind === 'shoot') {
           // AI shooters charge their shots too, like a human would —
-          // otherwise only the human's shots ever rise.
+          // otherwise only the human's shots ever rise. Their aim
+          // bends with the AI level (forAI true); the human's never does.
           world.charge = 0.4 + world.rng() * 0.4;
-          kickBall(world, player, 'shoot', aimAtGoal(world, player));
+          kickBall(world, player, 'shoot', aimAtGoal(world, player, true));
           world.charge = 0;
         } else if (decision.kind === 'powershot') {
           // AI power shooters charge fully, like a human holding SPACE —
@@ -575,6 +765,9 @@ function stepPlay(world, input, dt) {
         ball.vx = (dx / len) * 7;
         ball.vz = (dz / len) * 7;
         ball.lastTouch = player.team;
+        world.stats[player.team].tackles += 1;
+        const ts = pstat(world, player);
+        if (ts) ts.tackles += 1;
         pushEvent(world, { type: 'tackle', x: ball.x, z: ball.z });
       }
     }
@@ -589,14 +782,15 @@ function stepPlay(world, input, dt) {
   }
 
   // Stamina samples for the forecast: every half second, the weakest
-  // home field player's stamina. Read-only — sampling never moves,
-  // drains or heals anyone, so it cannot change the match it measures.
+  // field player of the HUMAN's team (the side you manage). Read-only
+  // — sampling never moves, drains or heals anyone, so it cannot
+  // change the match it measures.
   world.sampleTimer += dt;
   if (world.sampleTimer >= 0.5) {
     world.sampleTimer = 0;
     let weakest = null;
     for (const p of world.players) {
-      if (p.team !== 'home' || p.role !== 'field') continue;
+      if (p.team !== world.controlledTeam || p.role !== 'field') continue;
       if (!weakest || p.stamina < weakest.stamina) weakest = p;
     }
     if (weakest) {
@@ -636,13 +830,16 @@ function stepPlay(world, input, dt) {
   }
 
   // --- auto-switch: when defending, control the player nearest the ball ---
+  // The switch follows the HUMAN's team (the menu's club pick): when
+  // your side has the ball, control the carrier; otherwise control
+  // your nearest field player to the ball.
   if (world.switchCooldown > 0) world.switchCooldown -= dt;
-  if (world.possession && world.possession.team === 'home') {
+  if (world.possession && world.possession.team === world.controlledTeam) {
     if (world.controlled !== world.possession) {
       world.controlled = world.possession;
     }
-  } else if ((!world.possession || world.possession.team === 'away') && world.switchCooldown <= 0) {
-    const nearest = nearestFieldPlayer(world.players, 'home', ball.x, ball.z);
+  } else if ((!world.possession || world.possession.team !== world.controlledTeam) && world.switchCooldown <= 0) {
+    const nearest = nearestFieldPlayer(world.players, world.controlledTeam, ball.x, ball.z);
     if (nearest && nearest !== world.controlled) {
       world.controlled = nearest;
       world.switchCooldown = 0.5;
@@ -651,15 +848,16 @@ function stepPlay(world, input, dt) {
 
   if (world.slowmo > 0) world.slowmo -= dt;
 
-  // Halftime: one whistle at 1:00, a short break, then the second half.
-  if (!world.goldenGoal && world.half === 1 && world.elapsed >= HALF_SECONDS) {
+  // Halftime: one whistle at the halfway point of the match length
+  // the menu picked, a short break, then the second half.
+  if (!world.goldenGoal && world.half === 1 && world.elapsed >= world.matchSeconds / 2) {
     world.phase = PHASE_HALF;
     world.phaseTime = 2.5;
     pushEvent(world, { type: 'whistle', kind: 'half' });
     pushEvent(world, { type: 'half' });
     return;
   }
-  if (!world.goldenGoal && world.elapsed >= MATCH_SECONDS) {
+  if (!world.goldenGoal && world.elapsed >= world.matchSeconds) {
     endOfRegulation(world);
   } else if (world.goldenGoal && world.ggTime >= GOLDEN_GOAL_SECONDS) {
     finishMatch(world);
@@ -669,8 +867,18 @@ function stepPlay(world, input, dt) {
 function onGoal(world, scorerTeam) {
   world.score[scorerTeam] += 1;
   // A goal is the ultimate shot on target: it lights a lamp for the
-  // scorers — and puts the conceding team's lamps out entirely.
+  // scorers — and puts the conceding team's lamps out entirely. The
+  // shot counts as on target here only if no save already counted it
+  // (countedSot) and only if the ball in flight is a real shot
+  // (shotSeq — a pass that trickles over the line is a goal, but it
+  // was never a shot on target).
   lightLamp(world, scorerTeam, FLOW.perShotOnTarget);
+  if (world.ball.shotSeq != null && !world.ball.countedSot) {
+    world.ball.countedSot = true;
+    world.stats[scorerTeam].sot += 1;
+    const shooter0 = pstat(world, world.lastShooter);
+    if (shooter0) shooter0.sot += 1;
+  }
   world.flow[scorerTeam === 'home' ? 'away' : 'home'] = 0;
   // The scorer is the player who struck the shot, not the #10 by
   // default — a rebound or a long-range hit names its real shooter.
@@ -680,7 +888,12 @@ function onGoal(world, scorerTeam) {
   world.scorer = shooter;
   const minute = clockMinute(world);
   if (shooter) {
-    world.scorers.push({ team: scorerTeam, name: shooter.name, number: shooter.number, minute });
+    world.scorers.push({
+      team: scorerTeam, name: shooter.name, number: shooter.number, minute,
+      at: world.goldenGoal ? world.matchSeconds + world.ggTime : world.elapsed,
+    });
+    const gs = pstat(world, shooter);
+    if (gs) gs.goals += 1;
   }
   for (const p of world.players) {
     if (p.team === scorerTeam && p.role === 'field') p.celebrating = GOAL_FREEZE_SECONDS;
@@ -726,6 +939,10 @@ function finishMatch(world) {
   }
   world.phase = PHASE_FULLTIME;
   world.phaseTime = 0;
+  // Player of the Match, from this match's own per-player table —
+  // computed once, at the whistle, never before (the table is only
+  // complete when the match is).
+  world.potm = playerOfTheMatch(world);
   for (const p of world.players) {
     if (world.winner !== 'draw' && p.team === world.winner) p.celebrating = 999;
   }
@@ -788,7 +1005,7 @@ export function stepWorld(world, input, dt) {
       stepBall(world.ball, dt);
       containBallInNet(world.ball);
       if (world.phaseTime <= 0) {
-        if (world.goldenGoal || world.elapsed >= MATCH_SECONDS) {
+        if (world.goldenGoal || world.elapsed >= world.matchSeconds) {
           finishMatch(world);
         } else {
           kickoffAfterGoal(world, world.scorer ? (world.scorer.team === 'home' ? 'away' : 'home') : 'away');
@@ -809,7 +1026,7 @@ export function stepWorld(world, input, dt) {
 export function clockText(world) {
   const total = world.goldenGoal
     ? Math.max(0, Math.floor(world.ggTime))
-    : Math.min(MATCH_SECONDS, Math.floor(world.elapsed));
+    : Math.min(world.matchSeconds, Math.floor(world.elapsed));
   const m = Math.floor(total / 60);
   const s = total % 60;
   const base = `${m}:${s.toString().padStart(2, '0')}`;

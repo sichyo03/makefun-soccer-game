@@ -12,6 +12,7 @@ import { createScene, handleEvent, resize, syncScene } from './render3d.js';
 import { buildHud, hideOverlay, hudEvent, showOverlay, syncHud } from './hud.js';
 import { PHASE_FULLTIME, PHASE_PLAY, PHASE_TITLE, createWorld, startMatch, stepWorld } from './world.js';
 import { stageShot } from './shots.js';
+import { buildMenu, hideMenu, showMenu } from './menu.js';
 
 const params = new URLSearchParams(window.location.search);
 const shotName = params.get('shot');
@@ -19,10 +20,25 @@ const seed = Number(params.get('seed') || 1) || 1;
 
 const canvas = document.getElementById('scene');
 const world = createWorld(seed);
+// A debug handle: the live probes (probe-menu.mjs and friends) read
+// the world through this instead of guessing from pixels. Harmless in
+// play — the game never writes through it.
+window.__harborWorld = world;
 const scene = createScene(canvas, world);
 const hud = buildHud();
 const audio = createAudio();
 const { input, clearEdges } = createInput(canvas, (px, py) => mouseToPitch(px, py));
+
+// The pre-match menu (Pass 8-2) is the title screen now: club,
+// formation, match length and AI level, all real picks, with a KICK
+// OFF button. The button and ENTER both start the match with the
+// menu's picks applied (startMatch reads world.settings).
+function kickOff() {
+  startMatch(world);
+  hideMenu();
+  world.paused = false;
+}
+buildMenu(world, kickOff);
 
 // A click on the canvas: raycast the click through the camera onto the
 // pitch plane (y = 0) and return the pitch point, or null off the pitch.
@@ -54,27 +70,16 @@ function drainEvents(events) {
   }
 }
 
-function showTitle() {
-  showOverlay(
-    hud,
-    'HARBOR KICK',
-    'Street Cup · Ember United vs Tide Rovers · passes + shots on target light Harbor Flow — 5 lamps arm a Harbor Strike · every player has a signature shot — hold SPACE to charge it · 1/2/3 switch tactics (Harbor Press / Balanced / Counter) · V switches camera (Wide / Close) · press ENTER to kick off',
-  );
-}
-
-window.addEventListener('resize', () => resize(scene));
-window.addEventListener('keydown', () => audio.unlock(), { once: true });
-window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
-
 if (shotName) {
   // Staged screenshot: build the scene, freeze it, render once.
   hideOverlay(hud);
   const staged = stageShot(shotName, scene, hud, seed, { player: params.get('player') });
+  if (shotName === 'menu') showMenu(); // the menu IS the frame
   syncScene(scene, staged.world, 0);
   syncHud(hud, staged.world, 0);
   document.title = 'SHOT_READY';
 } else {
-  showTitle();
+  showMenu();
   let last = performance.now();
   let acc = 0;
   let paused = false;
@@ -83,7 +88,10 @@ if (shotName) {
     requestAnimationFrame(frame);
     let dtReal = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (input.pausePressed) {
+    // Pausing on the title screen makes no sense — the menu is the
+    // screen there, and a PAUSED overlay over it would stack two
+    // screens. P only pauses a match in progress.
+    if (input.pausePressed && world.phase !== PHASE_TITLE) {
       paused = !paused;
       world.paused = paused;
       showBannerPause(paused);
@@ -94,13 +102,12 @@ if (shotName) {
     if (input.restartPressed) {
       startMatch(world);
       hideOverlay(hud);
+      hideMenu();
       paused = false;
       world.paused = false;
     }
     if (input.startPressed && world.phase === PHASE_TITLE) {
-      startMatch(world);
-      hideOverlay(hud);
-      world.paused = false;
+      kickOff();
     }
     if (input.startPressed && world.phase === PHASE_FULLTIME) {
       startMatch(world);

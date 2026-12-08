@@ -4,7 +4,7 @@
 // stage themselves (autopilot). The module never moves a body — it returns
 // a target point and, for the ball carrier, a kick decision; physics.js
 // and world.js do the rest.
-import { BALL, PITCH, PLAYER } from './config.js';
+import { AI_LEVELS, BALL, PITCH, PLAYER } from './config.js';
 import { dist2d, nearestFieldPlayer, strikePower } from './physics.js';
 
 function attackDir(teamKey) {
@@ -139,7 +139,15 @@ export function carrierDecision(world, carrier) {
   if (world.flow[carrier.team] >= 100 && distGoal < 34) {
     return { kind: 'powershot', target: { x: goalX, z: (carrier.z * 0.3) } };
   }
-  const shootRange = tactic === 'counter' ? 34 : 30;
+  // AI level (Pass 8-2, the menu): how far out an AI carrier shoots.
+  // Pro is the current behaviour (30, 34 on the counter); rookie only
+  // shoots from close, star tries it from deep. The range bends only
+  // for AI carriers — the controlled player is the human (and the
+  // autopilot stand-in shoots as the human), so it always keeps the
+  // current range and the staged frames never change with the level.
+  const ai = (world.aiLevel && AI_LEVELS[world.aiLevel]) || AI_LEVELS.pro;
+  const shootRange = tactic === 'counter' ? 34
+    : (world.controlled === carrier ? 30 : ai.shootRange);
   if (distGoal < shootRange && Math.abs(carrier.z) < 22) {
     return { kind: 'shoot', target: { x: goalX, z: carrier.z > 0 ? -4 : 4 } };
   }
@@ -279,11 +287,18 @@ export function autopilot(world, controlled) {
 }
 
 // Shot placement: pick the far corner from the keeper's position.
-export function aimAtGoal(world, shooter) {
+// forAI bends the aim with the menu's AI level (Pass 8-2): a rookie
+// aims wide, near the post, so more shots drift off; a star aims
+// tight, so more stay on target. Pro is the current ±5.5, byte for
+// byte. The human's aim (forAI false — including the autopilot
+// stand-in, which shoots as the human) never bends.
+export function aimAtGoal(world, shooter, forAI) {
   const goalX = targetGoalX(shooter.team);
   const keeper = world.players.find((p) => p.team !== shooter.team && p.role === 'keeper');
   const keeperZ = keeper ? keeper.z : 0;
-  return { x: goalX, z: keeperZ > 0 ? -5.5 : 5.5 };
+  const ai = forAI ? ((world.aiLevel && AI_LEVELS[world.aiLevel]) || AI_LEVELS.pro) : AI_LEVELS.pro;
+  const z = ai.aimZ;
+  return { x: goalX, z: keeperZ > 0 ? -z : z };
 }
 
 export { strikePower };

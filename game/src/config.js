@@ -55,7 +55,17 @@ export const FLOW = {
   pips: 5, // five lit lamps arm a Harbor Strike
 };
 
-// Charge levels for the SHOT POWER meter (Pass B): LVL 1 below 1/3,
+// AI level (Pass 8-2, the pre-match menu): how sharp the AI shooters
+// are. Pro is the current behaviour, byte for byte — rookie shoots
+// only from close and aims wide (near the post, so more shots drift
+// off), star shoots from further out and aims tight. The level bends
+// only AI shooters (aimAtGoal's forAI flag); the human's aim never
+// changes, and the autopilot stand-in shoots as the human.
+export const AI_LEVELS = {
+  rookie: { key: 'rookie', num: 1, label: 'ROOKIE', desc: 'loose shots, late passes', aimZ: 7.5, shootRange: 26 },
+  pro: { key: 'pro', num: 2, label: 'PRO', desc: 'the usual street game', aimZ: 5.5, shootRange: 30 },
+  star: { key: 'star', num: 3, label: 'STAR', desc: 'shoots from deep, aims tight', aimZ: 3.5, shootRange: 32 },
+};
 // LVL 2 from 1/3, LVL 3 from 2/3. Levels are presentation + effects
 // only — the shot speed formula already scales with charge, so the
 // level names the scaling that exists and never changes a number.
