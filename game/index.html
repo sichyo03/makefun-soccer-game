@@ -196,6 +196,79 @@
   #overlay.show { display: flex; }
   #overlay-title { font-size: 64px; font-weight: 900; letter-spacing: 6px; color: #ffd166; text-shadow: 0 4px 0 #7a4d00, 0 10px 30px rgba(0, 0, 0, 0.7); }
   #overlay-sub { font-size: 20px; margin-top: 14px; text-shadow: 0 2px 8px #000; }
+
+  /* Full-time match stats (Pass 8-1): the panel the live-browser
+     review found missing — Kicklight/Floodlight/Kasbah all show one.
+     Every number is read from the match that just ended (world.stats
+     + world.potm), never invented. Hidden on the title screen. */
+  #match-stats.hidden { display: none; }
+  #match-stats {
+    margin-top: 16px; width: 560px; max-width: 92vw;
+    background: rgba(8, 14, 26, 0.88); border: 2px solid rgba(255, 255, 255, 0.3);
+    border-radius: 12px; padding: 12px 18px 14px; text-align: center;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  }
+  #match-stats .stats-title { font-size: 14px; font-weight: bold; letter-spacing: 4px; color: #ffd166; }
+  #match-stats .stat-row {
+    display: grid; grid-template-columns: 90px 1fr 90px; align-items: center;
+    font-size: 15px; font-weight: bold; line-height: 1.5;
+  }
+  #match-stats .stat-row .v.home { text-align: right; color: #ff8a7a; }
+  #match-stats .stat-row .v.away { text-align: left; color: #5fd3e8; }
+  #match-stats .stat-row .k { font-size: 12px; letter-spacing: 2px; color: rgba(255, 255, 255, 0.75); }
+  #match-stats .timeline-title { font-size: 12px; font-weight: bold; letter-spacing: 3px; color: #ffd166; margin-top: 10px; }
+  #goal-timeline { position: relative; height: 16px; margin: 6px 8px 0; }
+  #goal-timeline .tl-track { position: absolute; left: 0; right: 0; top: 7px; height: 2px; background: rgba(255, 255, 255, 0.35); }
+  #goal-timeline .tl-dot {
+    position: absolute; top: 2px; width: 12px; height: 12px; border-radius: 50%;
+    transform: translateX(-50%); border: 2px solid #fff;
+  }
+  #goal-timeline .tl-dot.home { background: #e8483c; }
+  #goal-timeline .tl-dot.away { background: #1f9db4; }
+  #tl-labels { position: relative; height: 30px; margin: 0 8px; font-size: 11px; font-weight: bold; }
+  #tl-labels span { position: absolute; transform: translateX(-50%); white-space: nowrap; text-shadow: 0 1px 3px #000; }
+  #tl-labels span.home { color: #ff8a7a; }
+  #tl-labels span.away { color: #5fd3e8; }
+  #potm { margin-top: 6px; font-size: 20px; font-weight: bold; color: #ffd166; text-shadow: 0 2px 6px #000; }
+  #potm .potm-line { display: block; font-size: 13px; color: #fff; letter-spacing: 1px; margin-top: 2px; }
+  #standings-line { margin-top: 8px; font-size: 12px; font-weight: bold; letter-spacing: 1px; color: rgba(255, 255, 255, 0.85); }
+
+  /* Pre-match menu (Pass 8-2): the screen before kick-off. Club,
+     formation, match length and AI level are real picks — each button
+     writes world.settings and startMatch applies them. The menu sits
+     over the pitch, so the formation shows through behind it. */
+  #menu {
+    position: fixed; inset: 0; z-index: 20; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(8, 14, 26, 0.55); color: #fff; text-align: center; user-select: none;
+  }
+  .menu-panel {
+    width: 640px; max-width: 92vw; background: rgba(8, 14, 10, 0.92);
+    border: 2px solid rgba(255, 209, 102, 0.5); border-radius: 14px;
+    padding: 18px 24px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  }
+  .menu-title { font-size: 44px; font-weight: 900; letter-spacing: 6px; color: #ffd166; line-height: 1; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.4); }
+  .menu-sub { font-size: 13px; letter-spacing: 3px; color: #cfe8d8; margin-top: 6px; }
+  .menu-row-label { font-size: 12px; font-weight: 800; letter-spacing: 3px; color: #ffd166; margin: 13px 0 6px; }
+  .menu-row { display: flex; gap: 8px; justify-content: center; }
+  .menu-opt {
+    flex: 1; padding: 9px 6px; font-size: 15px; font-weight: 800; letter-spacing: 1px;
+    color: #dfeee6; background: rgba(255, 255, 255, 0.08);
+    border: 2px solid rgba(255, 255, 255, 0.18); border-radius: 8px; cursor: pointer; font-family: inherit;
+  }
+  .menu-opt:hover { border-color: #ffd166; }
+  .menu-opt.selected { background: #ffd166; color: #1a1206; border-color: #ffd166; }
+  .menu-opt.club-home.selected { background: #e8483c; border-color: #e8483c; color: #fff; }
+  .menu-opt.club-away.selected { background: #1f9db4; border-color: #1f9db4; color: #fff; }
+  .menu-note { font-size: 12px; color: #9db8a8; margin-top: 6px; font-style: italic; }
+  #menu-kickoff {
+    margin-top: 14px; padding: 12px 44px; font-size: 24px; font-weight: 900; letter-spacing: 4px;
+    color: #1a1206; background: #ffd166; border: none; border-radius: 10px; cursor: pointer;
+    box-shadow: 0 4px 0 #b98a1d; font-family: inherit;
+  }
+  #menu-kickoff:hover { filter: brightness(1.08); }
+  .menu-controls { font-size: 12px; color: #cfe8d8; margin-top: 12px; line-height: 1.5; }
+  .menu-enter { font-size: 11px; color: #8aa393; margin-top: 4px; letter-spacing: 2px; }
 </style>
 </head>
 <body>
@@ -240,7 +313,58 @@
 
 <div id="banner"><div id="banner-text"></div><div id="banner-sub"></div></div>
 
-<div id="overlay"><div id="overlay-title"></div><div id="overlay-sub"></div></div>
+<div id="overlay"><div id="overlay-title"></div><div id="overlay-sub"></div>
+  <div id="match-stats" class="hidden">
+    <div class="stats-title">MATCH STATS</div>
+    <div class="stat-row"><span class="v home" id="st-poss-home"></span><span class="k">POSSESSION</span><span class="v away" id="st-poss-away"></span></div>
+    <div class="stat-row"><span class="v home" id="st-shots-home"></span><span class="k">SHOTS</span><span class="v away" id="st-shots-away"></span></div>
+    <div class="stat-row"><span class="v home" id="st-sot-home"></span><span class="k">SHOTS ON TARGET</span><span class="v away" id="st-sot-away"></span></div>
+    <div class="stat-row"><span class="v home" id="st-xg-home"></span><span class="k">xG</span><span class="v away" id="st-xg-away"></span></div>
+    <div class="stat-row"><span class="v home" id="st-pass-home"></span><span class="k">PASS ACCURACY</span><span class="v away" id="st-pass-away"></span></div>
+    <div class="stat-row"><span class="v home" id="st-tackles-home"></span><span class="k">TACKLES</span><span class="v away" id="st-tackles-away"></span></div>
+    <div class="stat-row"><span class="v home" id="st-saves-home"></span><span class="k">SAVES</span><span class="v away" id="st-saves-away"></span></div>
+    <div class="stat-row"><span class="v home" id="st-corners-home"></span><span class="k">CORNERS</span><span class="v away" id="st-corners-away"></span></div>
+    <div class="timeline-title">GOAL TIMELINE</div>
+    <div id="goal-timeline"><div class="tl-track"></div></div>
+    <div id="tl-labels"></div>
+    <div id="potm"><span id="potm-text"></span><span class="potm-line" id="potm-line"></span></div>
+    <div id="standings-line"></div>
+  </div>
+</div>
+
+<div id="menu">
+  <div class="menu-panel">
+    <div class="menu-title">HARBOR KICK</div>
+    <div class="menu-sub">STREET CUP · ROUND 1 — PICK YOUR GAME</div>
+    <div class="menu-row-label">YOUR CLUB</div>
+    <div class="menu-row">
+      <button class="menu-opt club-home selected" data-group="club" data-value="home">EMBER UNITED</button>
+      <button class="menu-opt club-away" data-group="club" data-value="away">TIDE ROVERS</button>
+    </div>
+    <div class="menu-row-label">FORMATION</div>
+    <div class="menu-row">
+      <button class="menu-opt selected" data-group="formation" data-value="1-1-1">1-1-1 · BALANCED</button>
+      <button class="menu-opt" data-group="formation" data-value="2-0-1">2-0-1 · DEFEND</button>
+      <button class="menu-opt" data-group="formation" data-value="1-0-2">1-0-2 · ATTACK</button>
+    </div>
+    <div class="menu-row-label">MATCH LENGTH</div>
+    <div class="menu-row">
+      <button class="menu-opt" data-group="length" data-value="60">1:00</button>
+      <button class="menu-opt selected" data-group="length" data-value="120">2:00</button>
+      <button class="menu-opt" data-group="length" data-value="180">3:00</button>
+    </div>
+    <div class="menu-row-label">AI LEVEL</div>
+    <div class="menu-row">
+      <button class="menu-opt" data-group="ai" data-value="rookie">ROOKIE</button>
+      <button class="menu-opt selected" data-group="ai" data-value="pro">PRO</button>
+      <button class="menu-opt" data-group="ai" data-value="star">STAR</button>
+    </div>
+    <div class="menu-note" id="menu-ai-note">the usual street game</div>
+    <button id="menu-kickoff">KICK OFF</button>
+    <div class="menu-controls">WASD move · SPACE shoot (hold to charge) · X pass · SHIFT sprint · C slide tackle · 1/2/3 tactics · V camera · P pause · M mute</div>
+    <div class="menu-enter">OR PRESS ENTER</div>
+  </div>
+</div>
 
 <script src="./vendor/three.min.js"></script>
 <script type="module" src="./src/main.js"></script>
